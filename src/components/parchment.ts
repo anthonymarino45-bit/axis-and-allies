@@ -207,6 +207,83 @@ export function compassRosePaths(r: number): { dark: string; light: string } {
 
 const seaCache = new Map<string, string>();
 
+// Distance to the nearest land, on a coarse grid, so sea zones can keep their
+// exact shape along coastlines (where it decides which coast a zone touches)
+// and only turn freely hand-drawn out in open water.
+const CELL = 10;
+let coastSig = "";
+let coastGrid: { x0: number; y0: number; w: number; h: number; dist: Float32Array } | null = null;
+
+/** Prepare the coast guide from the land territories' true outlines. */
+export function setCoastGuide(lands: Array<{ points: string }>): void {
+  const sig = `${lands.length}:${lands.reduce((n, l) => n + l.points.length, 0)}`;
+  if (sig === coastSig) return;
+  const polys = lands.map((l) =>
+    l.points.trim().split(/\s+/).map((p) => p.split(",").map(Number) as [number, number]),
+  );
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const poly of polys) for (const [x, y] of poly) {
+    if (x < minX) minX = x; if (y < minY) minY = y; if (x > maxX) maxX = x; if (y > maxY) maxY = y;
+  }
+  const x0 = minX - 400, y0 = minY - 400;
+  const w = Math.ceil((maxX - minX + 800) / CELL), h = Math.ceil((maxY - minY + 800) / CELL);
+  const dist = new Float32Array(w * h).fill(1e9);
+  // Rasterize land with scanlines (cell centres), marking distance 0.
+  for (const poly of polys) {
+    let pMinY = Infinity, pMaxY = -Infinity;
+    for (const [, y] of poly) { if (y < pMinY) pMinY = y; if (y > pMaxY) pMaxY = y; }
+    for (let row = Math.floor((pMinY - y0) / CELL); row <= Math.ceil((pMaxY - y0) / CELL); row++) {
+      if (row < 0 || row >= h) continue;
+      const cy = y0 + (row + 0.5) * CELL;
+      const xs: number[] = [];
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, yi] = poly[i], [xj, yj] = poly[j];
+        if ((yi > cy) !== (yj > cy)) xs.push(xi + ((cy - yi) * (xj - xi)) / (yj - yi));
+      }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const c0 = Math.max(0, Math.ceil((xs[k] - x0) / CELL - 0.5));
+        const c1 = Math.min(w - 1, Math.floor((xs[k + 1] - x0) / CELL - 0.5));
+        for (let c = c0; c <= c1; c++) dist[row * w + c] = 0;
+      }
+    }
+  }
+  // Two-pass chamfer distance transform (in map units).
+  const D = CELL, DD = CELL * Math.SQRT2;
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
+    const i = r * w + c;
+    let v = dist[i];
+    if (c > 0) v = Math.min(v, dist[i - 1] + D);
+    if (r > 0) {
+      v = Math.min(v, dist[i - w] + D);
+      if (c > 0) v = Math.min(v, dist[i - w - 1] + DD);
+      if (c < w - 1) v = Math.min(v, dist[i - w + 1] + DD);
+    }
+    dist[i] = v;
+  }
+  for (let r = h - 1; r >= 0; r--) for (let c = w - 1; c >= 0; c--) {
+    const i = r * w + c;
+    let v = dist[i];
+    if (c < w - 1) v = Math.min(v, dist[i + 1] + D);
+    if (r < h - 1) {
+      v = Math.min(v, dist[i + w] + D);
+      if (c < w - 1) v = Math.min(v, dist[i + w + 1] + DD);
+      if (c > 0) v = Math.min(v, dist[i + w - 1] + DD);
+    }
+    dist[i] = v;
+  }
+  coastGrid = { x0, y0, w, h, dist };
+  coastSig = sig;
+  seaCache.clear();
+}
+
+function distanceToLand(x: number, y: number): number {
+  if (!coastGrid) return 1e9;
+  const c = Math.floor((x - coastGrid.x0) / CELL), r = Math.floor((y - coastGrid.y0) / CELL);
+  if (c < 0 || r < 0 || c >= coastGrid.w || r >= coastGrid.h) return 1e9;
+  return coastGrid.dist[r * coastGrid.w + c];
+}
+
 /**
  * Redraw a hexagonal sea zone as an irregular, hand-drawn region. Every
  * corner is pushed by smooth noise that depends only on where the corner is,
@@ -228,10 +305,12 @@ export function seaZonePoints(points: string): string {
     const f = 1 / 150;
     const dx = noise(sx * f, sy * f, 11) * 0.75 + noise(sx * f * 2.3, sy * f * 2.3, 13) * 0.25;
     const dy = noise(sx * f, sy * f, 12) * 0.75 + noise(sx * f * 2.3, sy * f * 2.3, 14) * 0.25;
-    return `${(sx + dx * 44).toFixed(1)},${(sy + dy * 44).toFixed(1)}`;
+    // Near a coast the corner stays put, so the zone shows the true coastline it touches.
+    const room = Math.max(0, Math.min(1, (distanceToLand(sx, sy) - 30) / 140));
+    return `${(sx + dx * 44 * room).toFixed(1)},${(sy + dy * 44 * room).toFixed(1)}`;
   });
   // Then ink the edges with a gentle, meandering hand.
-  const result = inkPoints(corners.join(" "), 9, 16);
+  const result = inkPoints(corners.join(" "), 6, 16);
   seaCache.set(points, result);
   return result;
 }

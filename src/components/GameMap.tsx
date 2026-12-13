@@ -7,7 +7,9 @@ import {
 } from "@/game/types";
 import { useNotices } from "@/game/notices";
 import { useSettings } from "@/game/settings";
-import { compassRosePaths, grainTile, handDrawnLand, paperTexture, seaZonePoints } from "@/components/parchment";
+import {
+  compassRosePaths, grainTile, handDrawnLand, paperTexture, seaZonePoints, setCoastGuide,
+} from "@/components/parchment";
 import type { Territory, UnitType } from "@/game/types";
 import { UNIT_ICONS } from "@/game/unitIcons";
 
@@ -303,6 +305,7 @@ export function GameMap() {
   const landTerritories = allTerritories.filter((t) => !t.isSea);
   // Hand-drawn outlines (computed once; borders shared exactly between neighbours).
   const drawnLand = parchment ? handDrawnLand(landTerritories) : null;
+  if (parchment) setCoastGuide(landTerritories);
 
   const drawTerritory = (t: Territory) => {
         const isSelected = selectedId === t.id;
