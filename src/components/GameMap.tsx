@@ -25,18 +25,37 @@ function parchmentFill(t: Territory) {
   return `color-mix(in oklab, ${NATIONS[t.owner].color} 50%, rgba(246, 232, 198, 0.85))`;
 }
 
-/** Compass roses with rhumb lines, and the title cartouche. */
+/** Below every territory and sea zone: the strip that holds the chart's ornaments. */
+const STRIP_TOP = 2330;
+const STRIP_BOTTOM = 2760;
+const PARCHMENT_VIEW = {
+  x: MAP_VIEWBOX.x,
+  y: MAP_VIEWBOX.y,
+  width: MAP_VIEWBOX.width,
+  height: STRIP_BOTTOM - MAP_VIEWBOX.y,
+};
+
+/** Compass roses, rhumb lines and the title cartouche, kept off the playing area. */
 function ParchmentOrnaments() {
+  const midY = (STRIP_TOP + STRIP_BOTTOM) / 2 + 10;
+  // Grouped in the middle of the strip, clear of the music player (bottom
+  // left) and the zoom buttons (bottom right).
   const roses = [
-    { x: 1850, y: 1600, r: 150 },
-    { x: 3150, y: 1700, r: 105 },
+    { x: 1760, y: midY, r: 140 },
+    { x: 3320, y: midY, r: 140 },
   ];
+  const left = MAP_VIEWBOX.x - 140;
+  const right = MAP_VIEWBOX.x + MAP_VIEWBOX.width + 140;
   return (
     <g style={{ pointerEvents: "none" }}>
-      <clipPath id="chartClip">
-        <rect x={MAP_VIEWBOX.x} y={MAP_VIEWBOX.y} width={MAP_VIEWBOX.width} height={MAP_VIEWBOX.height} />
+      {/* A plain band of paper, ruled off from the map above */}
+      <rect x={left} y={STRIP_TOP} width={right - left} height={STRIP_BOTTOM - STRIP_TOP + 200} fill="#e8d6ae" />
+      <line x1={left} y1={STRIP_TOP} x2={right} y2={STRIP_TOP} stroke="#4a321c" strokeWidth={4} />
+      <line x1={left} y1={STRIP_TOP + 12} x2={right} y2={STRIP_TOP + 12} stroke="#4a321c" strokeWidth={1.4} />
+      <clipPath id="stripClip">
+        <rect x={left} y={STRIP_TOP + 14} width={right - left} height={STRIP_BOTTOM - STRIP_TOP} />
       </clipPath>
-      <g clipPath="url(#chartClip)" stroke="#5a3d22" strokeOpacity={0.16} strokeWidth={1.3}>
+      <g clipPath="url(#stripClip)" stroke="#5a3d22" strokeOpacity={0.2} strokeWidth={1.3}>
         {roses.map((rose) =>
           Array.from({ length: 32 }, (_, i) => {
             const a = (Math.PI * 2 * i) / 32;
@@ -45,8 +64,8 @@ function ParchmentOrnaments() {
                 key={`${rose.x}:${i}`}
                 x1={rose.x}
                 y1={rose.y}
-                x2={rose.x + Math.cos(a) * 5200}
-                y2={rose.y + Math.sin(a) * 5200}
+                x2={rose.x + Math.cos(a) * 1400}
+                y2={rose.y + Math.sin(a) * 1400}
                 strokeDasharray={i % 2 ? "10 8" : undefined}
               />
             );
@@ -57,27 +76,27 @@ function ParchmentOrnaments() {
         const { dark, light } = compassRosePaths(rose.r);
         return (
           <g key={rose.x} transform={`translate(${rose.x} ${rose.y})`}>
-            <circle r={rose.r * 1.08} fill="rgba(234, 217, 180, 0.6)" stroke="#4a321c" strokeWidth={2} />
+            <circle r={rose.r * 1.08} fill="rgba(234, 217, 180, 0.9)" stroke="#4a321c" strokeWidth={2} />
             <circle r={rose.r * 0.96} fill="none" stroke="#4a321c" strokeWidth={0.8} strokeDasharray="3 5" />
             <path d={light} fill="#f1e4c3" stroke="#4a321c" strokeWidth={1.4} strokeLinejoin="round" />
             <path d={dark} fill="#5a3d22" stroke="#4a321c" strokeWidth={1.4} strokeLinejoin="round" />
             <circle r={rose.r * 0.07} fill="#8b2e1f" stroke="#4a321c" strokeWidth={1.2} />
-            <text y={-rose.r * 1.18} textAnchor="middle" fontSize={rose.r * 0.3} fill="#4a321c" fontWeight={700}>
+            <text y={-rose.r * 1.15} textAnchor="middle" fontSize={rose.r * 0.28} fill="#4a321c" fontWeight={700}>
               N
             </text>
           </g>
         );
       })}
-      <g transform="translate(80 1715)">
-        <rect width={800} height={250} rx={18} fill="rgba(240, 226, 192, 0.88)" stroke="#4a321c" strokeWidth={3} />
-        <rect x={12} y={12} width={776} height={226} rx={12} fill="none" stroke="#4a321c" strokeWidth={1.2} />
-        <text x={400} y={86} textAnchor="middle" fontSize={58} fill="#3f2a17" letterSpacing={4}>
+      <g transform={`translate(${2540 - 560} ${midY - 140})`}>
+        <rect width={1120} height={280} rx={20} fill="rgba(240, 226, 192, 0.95)" stroke="#4a321c" strokeWidth={3} />
+        <rect x={14} y={14} width={1092} height={252} rx={14} fill="none" stroke="#4a321c" strokeWidth={1.2} />
+        <text x={560} y={104} textAnchor="middle" fontSize={78} fill="#3f2a17" letterSpacing={6}>
           Theatrum Belli
         </text>
-        <text x={400} y={140} textAnchor="middle" fontSize={30} fill="#5a3d22" fontStyle="italic">
+        <text x={560} y={168} textAnchor="middle" fontSize={36} fill="#5a3d22" fontStyle="italic">
           A New &amp; Accurate Map of the World at War
         </text>
-        <text x={400} y={196} textAnchor="middle" fontSize={24} fill="#6b4a2a" letterSpacing={6}>
+        <text x={560} y={228} textAnchor="middle" fontSize={28} fill="#6b4a2a" letterSpacing={8}>
           ANNO MCMXLV
         </text>
       </g>
@@ -91,6 +110,8 @@ const ZOOM_STEP = 1.2;
 
 export function GameMap() {
   const mapStyle = useSettings((s) => s.mapStyle);
+  // The parchment sheet has an ornamental strip below the world.
+  const VIEW = mapStyle === "parchment" ? PARCHMENT_VIEW : MAP_VIEWBOX;
   const territories = useGame((s) => s.game.territories);
   const selectedId = useGame((s) => s.selectedTerritoryId);
   const selectedUnitIds = useGame((s) => s.selectedUnitIds);
@@ -107,8 +128,8 @@ export function GameMap() {
   const svgRef = useRef<SVGSVGElement>(null);
   const [zoom, setZoom] = useState(1);
   const [center, setCenter] = useState({
-    x: MAP_VIEWBOX.x + MAP_VIEWBOX.width / 2,
-    y: MAP_VIEWBOX.y + MAP_VIEWBOX.height / 2,
+    x: VIEW.x + VIEW.width / 2,
+    y: VIEW.y + VIEW.height / 2,
   });
   const [isPanning, setIsPanning] = useState(false);
   const panRef = useRef<{
@@ -154,8 +175,8 @@ export function GameMap() {
     return () => window.clearTimeout(timer);
   }, [mapAnimation, reduceMotion]);
 
-  const vbW = MAP_VIEWBOX.width / zoom;
-  const vbH = MAP_VIEWBOX.height / zoom;
+  const vbW = VIEW.width / zoom;
+  const vbH = VIEW.height / zoom;
   const vbX = center.x - vbW / 2;
   const vbY = center.y - vbH / 2;
 
@@ -177,8 +198,8 @@ export function GameMap() {
       const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom * factor));
       if (next === zoom) return;
       // Keep the point under the cursor stationary
-      const newVbW = MAP_VIEWBOX.width / next;
-      const newVbH = MAP_VIEWBOX.height / next;
+      const newVbW = VIEW.width / next;
+      const newVbH = VIEW.height / next;
       const newCx = cursorSvgX - (px - 0.5) * newVbW;
       const newCy = cursorSvgY - (py - 0.5) * newVbH;
       setZoom(next);
@@ -194,8 +215,8 @@ export function GameMap() {
   const resetZoom = () => {
     setZoom(1);
     setCenter({
-      x: MAP_VIEWBOX.x + MAP_VIEWBOX.width / 2,
-      y: MAP_VIEWBOX.y + MAP_VIEWBOX.height / 2,
+      x: VIEW.x + VIEW.width / 2,
+      y: VIEW.y + VIEW.height / 2,
     });
   };
 
@@ -470,8 +491,8 @@ export function GameMap() {
           const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
           const { px, py } = svgPointRatio((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2);
           const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, pinch.startZoom * (dist / pinch.startDist)));
-          const newVbW = MAP_VIEWBOX.width / next;
-          const newVbH = MAP_VIEWBOX.height / next;
+          const newVbW = VIEW.width / next;
+          const newVbH = VIEW.height / next;
           // Keep the point under the fingers' midpoint stationary
           setZoom(next);
           setCenter({
@@ -573,25 +594,25 @@ export function GameMap() {
           {/* The sheet reaches past the edges so the outermost sea hexes sit on paper too. */}
           <image
             href={paperTexture()}
-            x={MAP_VIEWBOX.x - 220}
-            y={MAP_VIEWBOX.y - 220}
-            width={MAP_VIEWBOX.width + 440}
-            height={MAP_VIEWBOX.height + 440}
+            x={PARCHMENT_VIEW.x - 220}
+            y={PARCHMENT_VIEW.y - 220}
+            width={PARCHMENT_VIEW.width + 440}
+            height={PARCHMENT_VIEW.height + 440}
             preserveAspectRatio="none"
           />
           {/* The ocean's ink wash covers the whole sheet, so no sliver of sea looks like land. */}
           <rect
-            x={MAP_VIEWBOX.x - 220}
-            y={MAP_VIEWBOX.y - 220}
-            width={MAP_VIEWBOX.width + 440}
-            height={MAP_VIEWBOX.height + 440}
+            x={PARCHMENT_VIEW.x - 220}
+            y={PARCHMENT_VIEW.y - 220}
+            width={PARCHMENT_VIEW.width + 440}
+            height={PARCHMENT_VIEW.height + 440}
             fill="rgba(78, 116, 124, 0.22)"
           />
           <rect
-            x={MAP_VIEWBOX.x - 220}
-            y={MAP_VIEWBOX.y - 220}
-            width={MAP_VIEWBOX.width + 440}
-            height={MAP_VIEWBOX.height + 440}
+            x={PARCHMENT_VIEW.x - 220}
+            y={PARCHMENT_VIEW.y - 220}
+            width={PARCHMENT_VIEW.width + 440}
+            height={PARCHMENT_VIEW.height + 440}
             fill="url(#parchmentWaves)"
           />
         </>
@@ -632,7 +653,6 @@ export function GameMap() {
 
       {/* Sea first, then (in the parchment style) the chart's ornaments, then land */}
       {seaTerritories.map(drawTerritory)}
-      {parchment && <ParchmentOrnaments />}
       {parchment && (
         <g style={{ pointerEvents: "none" }}>
           {/* Coastal ripple lines, echoing every shore like an engraved chart */}
@@ -645,12 +665,13 @@ export function GameMap() {
         </g>
       )}
       {landTerritories.map(drawTerritory)}
+      {parchment && <ParchmentOrnaments />}
       {parchment && (
         <rect
-          x={MAP_VIEWBOX.x - 220}
-          y={MAP_VIEWBOX.y - 220}
-          width={MAP_VIEWBOX.width + 440}
-          height={MAP_VIEWBOX.height + 440}
+          x={PARCHMENT_VIEW.x - 220}
+          y={PARCHMENT_VIEW.y - 220}
+          width={PARCHMENT_VIEW.width + 440}
+          height={PARCHMENT_VIEW.height + 440}
           fill="url(#parchmentGrain)"
           opacity={0.5}
           style={{ mixBlendMode: "multiply", pointerEvents: "none" }}
