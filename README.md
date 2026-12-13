@@ -17,13 +17,10 @@ Players connect peer-to-peer through the free public PeerJS service — no accou
 To use your own PeerJS server instead, set `VITE_PEERJS_HOST`, `VITE_PEERJS_PORT`,
 `VITE_PEERJS_PATH` and `VITE_PEERJS_SECURE` at build time.
 
-## Map styles
+## The map
 
-Switch between **🗺 Classic** and **📜 Parchment** at the top right of the map (remembered per
-player; players in the same online game can each use their own). Parchment draws the same world
-as an antique hand-drawn chart: aged paper, hand-inked coastlines and borders, irregular
-hand-drawn sea regions instead of hexes, watercolour nations, compass roses and a cartouche.
-Only the drawing changes; every territory and sea zone plays exactly the same.
+The world is drawn as an antique hand-drawn chart: aged parchment, hand-inked coastlines and
+borders, faded-blue hand-drawn sea regions, watercolour nations, compass roses and a cartouche.
 
 ## Saving games
 
