@@ -20,7 +20,7 @@ function factionFill(t: Territory) {
 
 /** Watercolour washes on paper for the parchment style. */
 function parchmentFill(t: Territory) {
-  if (t.isSea) return "rgba(78, 116, 124, 0.05)";
+  if (t.isSea) return "rgba(120, 160, 205, 0.08)";
   if (t.owner === "neutral") return "rgba(248, 238, 210, 0.78)";
   return `color-mix(in oklab, ${NATIONS[t.owner].color} 50%, rgba(246, 232, 198, 0.85))`;
 }
@@ -326,7 +326,7 @@ export function GameMap() {
                       ? "var(--accent)"
                       : parchment
                         ? t.isSea
-                          ? "rgba(62, 82, 88, 0.42)"
+                          ? "rgba(58, 86, 120, 0.4)"
                           : "#3f2a17"
                         : "color-mix(in oklab, var(--parchment-ink) 55%, transparent)"
               }
@@ -575,8 +575,8 @@ export function GameMap() {
         {parchment && (
           <>
             <pattern id="parchmentWaves" width="84" height="48" patternUnits="userSpaceOnUse">
-              <path d="M6,14 q7,-7 14,0 q7,-7 14,0" fill="none" stroke="#4f6b70" strokeWidth="1.4" strokeOpacity="0.34" strokeLinecap="round" />
-              <path d="M48,38 q7,-7 14,0 q7,-7 14,0" fill="none" stroke="#4f6b70" strokeWidth="1.4" strokeOpacity="0.3" strokeLinecap="round" />
+              <path d="M6,14 q7,-7 14,0 q7,-7 14,0" fill="none" stroke="#4a6f96" strokeWidth="1.4" strokeOpacity="0.34" strokeLinecap="round" />
+              <path d="M48,38 q7,-7 14,0 q7,-7 14,0" fill="none" stroke="#4a6f96" strokeWidth="1.4" strokeOpacity="0.3" strokeLinecap="round" />
             </pattern>
             <pattern id="parchmentGrain" width="320" height="320" patternUnits="userSpaceOnUse">
               <image href={grainTile()} width="320" height="320" />
@@ -606,7 +606,7 @@ export function GameMap() {
             y={PARCHMENT_VIEW.y - 220}
             width={PARCHMENT_VIEW.width + 440}
             height={PARCHMENT_VIEW.height + 440}
-            fill="rgba(78, 116, 124, 0.22)"
+            fill="rgba(84, 142, 212, 0.36)"
           />
           <rect
             x={PARCHMENT_VIEW.x - 220}
@@ -657,10 +657,10 @@ export function GameMap() {
         <g style={{ pointerEvents: "none" }}>
           {/* Coastal ripple lines, echoing every shore like an engraved chart */}
           {landTerritories.map((t) => (
-            <polygon key={`ripple:${t.id}`} points={drawnLand?.get(t.id) ?? t.points} fill="none" stroke="#4f6f76" strokeWidth={18} strokeOpacity={0.2} strokeLinejoin="round" />
+            <polygon key={`ripple:${t.id}`} points={drawnLand?.get(t.id) ?? t.points} fill="none" stroke="#5a83ad" strokeWidth={18} strokeOpacity={0.2} strokeLinejoin="round" />
           ))}
           {landTerritories.map((t) => (
-            <polygon key={`ripple2:${t.id}`} points={drawnLand?.get(t.id) ?? t.points} fill="none" stroke="#3f5c63" strokeWidth={7} strokeOpacity={0.36} strokeLinejoin="round" />
+            <polygon key={`ripple2:${t.id}`} points={drawnLand?.get(t.id) ?? t.points} fill="none" stroke="#45698f" strokeWidth={7} strokeOpacity={0.34} strokeLinejoin="round" />
           ))}
         </g>
       )}
