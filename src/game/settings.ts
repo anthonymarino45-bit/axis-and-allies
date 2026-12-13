@@ -6,6 +6,9 @@ interface Settings {
   cutscenes: boolean;
   /** Master volume, 0–100 (music and battle sounds). */
   volume: number;
+  /** How the world map is drawn. */
+  mapStyle: "classic" | "parchment";
+  setMapStyle: (s: "classic" | "parchment") => void;
   setCutscenes: (on: boolean) => void;
   setVolume: (v: number) => void;
 }
@@ -20,7 +23,7 @@ function load(): Partial<Settings> {
   }
 }
 
-function save(s: Pick<Settings, "cutscenes" | "volume">) {
+function save(s: Pick<Settings, "cutscenes" | "volume" | "mapStyle">) {
   try {
     window.localStorage.setItem(KEY, JSON.stringify(s));
   } catch {
@@ -33,12 +36,17 @@ const initial = typeof window === "undefined" ? {} : load();
 export const useSettings = create<Settings>((set, get) => ({
   cutscenes: initial.cutscenes ?? true,
   volume: typeof initial.volume === "number" ? initial.volume : 40,
+  mapStyle: initial.mapStyle === "parchment" ? "parchment" : "classic",
   setCutscenes: (on) => {
     set({ cutscenes: on });
-    save({ cutscenes: on, volume: get().volume });
+    save({ cutscenes: on, volume: get().volume, mapStyle: get().mapStyle });
   },
   setVolume: (v) => {
     set({ volume: v });
-    save({ cutscenes: get().cutscenes, volume: v });
+    save({ cutscenes: get().cutscenes, volume: v, mapStyle: get().mapStyle });
+  },
+  setMapStyle: (mapStyle) => {
+    set({ mapStyle });
+    save({ cutscenes: get().cutscenes, volume: get().volume, mapStyle });
   },
 }));

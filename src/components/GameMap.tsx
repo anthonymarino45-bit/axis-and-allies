@@ -6,6 +6,8 @@ import {
   ROUGH_TERRAIN_UNITS, DESERT_VEHICLES, isAir, isNaval,
 } from "@/game/types";
 import { useNotices } from "@/game/notices";
+import { useSettings } from "@/game/settings";
+import { compassRosePaths, grainTile, handDrawnLand, paperTexture, seaZonePoints } from "@/components/parchment";
 import type { Territory, UnitType } from "@/game/types";
 import { UNIT_ICONS } from "@/game/unitIcons";
 
@@ -16,11 +18,79 @@ function factionFill(t: Territory) {
   return `color-mix(in oklab, ${NATIONS[t.owner].color} 60%, var(--neutral-land))`;
 }
 
+/** Watercolour washes on paper for the parchment style. */
+function parchmentFill(t: Territory) {
+  if (t.isSea) return "rgba(78, 116, 124, 0.05)";
+  if (t.owner === "neutral") return "rgba(248, 238, 210, 0.78)";
+  return `color-mix(in oklab, ${NATIONS[t.owner].color} 50%, rgba(246, 232, 198, 0.85))`;
+}
+
+/** Compass roses with rhumb lines, and the title cartouche. */
+function ParchmentOrnaments() {
+  const roses = [
+    { x: 1850, y: 1600, r: 150 },
+    { x: 3150, y: 1700, r: 105 },
+  ];
+  return (
+    <g style={{ pointerEvents: "none" }}>
+      <clipPath id="chartClip">
+        <rect x={MAP_VIEWBOX.x} y={MAP_VIEWBOX.y} width={MAP_VIEWBOX.width} height={MAP_VIEWBOX.height} />
+      </clipPath>
+      <g clipPath="url(#chartClip)" stroke="#5a3d22" strokeOpacity={0.16} strokeWidth={1.3}>
+        {roses.map((rose) =>
+          Array.from({ length: 32 }, (_, i) => {
+            const a = (Math.PI * 2 * i) / 32;
+            return (
+              <line
+                key={`${rose.x}:${i}`}
+                x1={rose.x}
+                y1={rose.y}
+                x2={rose.x + Math.cos(a) * 5200}
+                y2={rose.y + Math.sin(a) * 5200}
+                strokeDasharray={i % 2 ? "10 8" : undefined}
+              />
+            );
+          }),
+        )}
+      </g>
+      {roses.map((rose) => {
+        const { dark, light } = compassRosePaths(rose.r);
+        return (
+          <g key={rose.x} transform={`translate(${rose.x} ${rose.y})`}>
+            <circle r={rose.r * 1.08} fill="rgba(234, 217, 180, 0.6)" stroke="#4a321c" strokeWidth={2} />
+            <circle r={rose.r * 0.96} fill="none" stroke="#4a321c" strokeWidth={0.8} strokeDasharray="3 5" />
+            <path d={light} fill="#f1e4c3" stroke="#4a321c" strokeWidth={1.4} strokeLinejoin="round" />
+            <path d={dark} fill="#5a3d22" stroke="#4a321c" strokeWidth={1.4} strokeLinejoin="round" />
+            <circle r={rose.r * 0.07} fill="#8b2e1f" stroke="#4a321c" strokeWidth={1.2} />
+            <text y={-rose.r * 1.18} textAnchor="middle" fontSize={rose.r * 0.3} fill="#4a321c" fontWeight={700}>
+              N
+            </text>
+          </g>
+        );
+      })}
+      <g transform="translate(80 1715)">
+        <rect width={800} height={250} rx={18} fill="rgba(240, 226, 192, 0.88)" stroke="#4a321c" strokeWidth={3} />
+        <rect x={12} y={12} width={776} height={226} rx={12} fill="none" stroke="#4a321c" strokeWidth={1.2} />
+        <text x={400} y={86} textAnchor="middle" fontSize={58} fill="#3f2a17" letterSpacing={4}>
+          Theatrum Belli
+        </text>
+        <text x={400} y={140} textAnchor="middle" fontSize={30} fill="#5a3d22" fontStyle="italic">
+          A New &amp; Accurate Map of the World at War
+        </text>
+        <text x={400} y={196} textAnchor="middle" fontSize={24} fill="#6b4a2a" letterSpacing={6}>
+          ANNO MCMXLV
+        </text>
+      </g>
+    </g>
+  );
+}
+
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 6;
 const ZOOM_STEP = 1.2;
 
 export function GameMap() {
+  const mapStyle = useSettings((s) => s.mapStyle);
   const territories = useGame((s) => s.game.territories);
   const selectedId = useGame((s) => s.selectedTerritoryId);
   const selectedUnitIds = useGame((s) => s.selectedUnitIds);
@@ -206,6 +276,150 @@ export function GameMap() {
     return null;
   };
 
+  const parchment = mapStyle === "parchment";
+  const allTerritories = Object.values(territories);
+  const seaTerritories = allTerritories.filter((t) => t.isSea);
+  const landTerritories = allTerritories.filter((t) => !t.isSea);
+  // Hand-drawn outlines (computed once; borders shared exactly between neighbours).
+  const drawnLand = parchment ? handDrawnLand(landTerritories) : null;
+
+  const drawTerritory = (t: Territory) => {
+        const isSelected = selectedId === t.id;
+        const isReach = reachable.has(t.id);
+        const isBombardTarget = bombardTargeting && bombardTargets.has(t.id);
+        return (
+          <g
+            key={t.id}
+            onClick={() => onTerritoryClick(t.id)}
+            className="cursor-pointer"
+          >
+            <polygon
+              points={parchment ? (t.isSea ? seaZonePoints(t.points) : (drawnLand?.get(t.id) ?? t.points)) : t.points}
+              fill={parchment ? parchmentFill(t) : factionFill(t)}
+              stroke={
+                isBombardTarget
+                  ? "var(--destructive)"
+                  : isSelected
+                    ? "var(--ring)"
+                    : isReach
+                      ? "var(--accent)"
+                      : parchment
+                        ? t.isSea
+                          ? "rgba(62, 82, 88, 0.42)"
+                          : "#3f2a17"
+                        : "color-mix(in oklab, var(--parchment-ink) 55%, transparent)"
+              }
+              strokeWidth={isSelected || isReach || isBombardTarget ? 4 : parchment ? (t.isSea ? 1.3 : 1.7) : 1.5}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              filter={parchment ? undefined : "url(#landShadow)"}
+              style={{ transition: "stroke 120ms" }}
+            />
+            {!t.isSea && (
+              <text
+                x={t.centroid.x}
+                y={t.centroid.y - 10}
+                textAnchor="middle"
+                fontSize={11}
+                fill="color-mix(in oklab, var(--parchment-ink) 70%, transparent)"
+                style={{ pointerEvents: "none", letterSpacing: 1 }}
+              >
+                NPP {t.ipc}
+              </text>
+            )}
+            {t.isSea && t.name.includes("World Seam") && (
+              <text
+                x={t.centroid.x}
+                y={t.centroid.y + 6}
+                textAnchor="middle"
+                fontSize={28}
+                fill="var(--parchment-ink)"
+                opacity={0.55}
+                style={{ pointerEvents: "none" }}
+              >
+                ↔
+              </text>
+            )}
+            {!t.isSea && t.terrain && (
+              <g style={{ pointerEvents: "none" }}>
+                <circle
+                  cx={t.centroid.x + 42}
+                  cy={t.centroid.y - 12}
+                  r={9}
+                  fill="var(--parchment)"
+                  stroke="var(--parchment-ink)"
+                  strokeWidth={1.2}
+                />
+                <text x={t.centroid.x + 42} y={t.centroid.y - 8} textAnchor="middle" fontSize={10}>
+                  {TERRAIN_INFO[t.terrain].icon}
+                </text>
+              </g>
+            )}
+            {!t.isSea && t.canal && (
+              <g style={{ pointerEvents: "none" }}>
+                <circle
+                  cx={t.centroid.x + 62}
+                  cy={t.centroid.y - 12}
+                  r={9}
+                  fill="var(--parchment)"
+                  stroke="var(--parchment-ink)"
+                  strokeWidth={1.2}
+                />
+                <text x={t.centroid.x + 62} y={t.centroid.y - 8} textAnchor="middle" fontSize={10}>
+                  🚢
+                </text>
+              </g>
+            )}
+            {t.isSea && (
+              <text
+                x={t.centroid.x}
+                y={t.centroid.y - 10}
+                textAnchor="middle"
+                fontSize={11}
+                fill="color-mix(in oklab, var(--parchment-ink) 60%, transparent)"
+                style={{ pointerEvents: "none", letterSpacing: 2, fontStyle: "italic" }}
+              >
+                {t.name}
+              </text>
+            )}
+            {!t.isSea && (t.structures?.length ?? 0) > 0 && (
+              <g style={{ pointerEvents: "none" }}>
+                {t.structures.slice(0, 6).map((st, i) => {
+                  const w = 16;
+                  const n = Math.min(t.structures.length, 6);
+                  const x = t.centroid.x - (n * w) / 2 + i * w;
+                  const y = t.centroid.y - 32;
+                  return (
+                    <g key={st}>
+                      <rect
+                        x={x}
+                        y={y}
+                        width={w - 2}
+                        height={14}
+                        rx={2}
+                        fill="var(--parchment)"
+                        stroke="var(--parchment-ink)"
+                        strokeWidth={1.2}
+                      />
+                      <text
+                        x={x + (w - 2) / 2}
+                        y={y + 11}
+                        textAnchor="middle"
+                        fontSize={10}
+                        fontWeight={800}
+                        fill="var(--parchment-ink)"
+                      >
+                        {STRUCTURE_STATS[st].icon}
+                      </text>
+                    </g>
+                  );
+                })}
+              </g>
+            )}
+          </g>
+        );
+  };
+
   return (
     <div ref={wrapRef} className="relative h-full w-full">
     <svg
@@ -213,7 +427,10 @@ export function GameMap() {
       viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
       className={`h-full w-full select-none ${isPanning ? "cursor-grabbing" : "cursor-grab"}`}
       preserveAspectRatio="xMidYMid meet"
-      style={{ touchAction: "none" }}
+      style={{
+        touchAction: "none",
+        fontFamily: parchment ? "'IM Fell English', 'Iowan Old Style', Georgia, serif" : undefined,
+      }}
       onPointerDown={(e) => {
         // Only left button / primary touch initiates pan; do NOT capture the
         // pointer yet so child territory <g> elements can still receive click
@@ -334,29 +551,71 @@ export function GameMap() {
           <stop offset="0%" stopColor="color-mix(in oklab, var(--sea) 70%, white)" />
           <stop offset="100%" stopColor="var(--sea)" />
         </radialGradient>
+        {parchment && (
+          <>
+            <pattern id="parchmentWaves" width="84" height="48" patternUnits="userSpaceOnUse">
+              <path d="M6,14 q7,-7 14,0 q7,-7 14,0" fill="none" stroke="#4f6b70" strokeWidth="1.4" strokeOpacity="0.34" strokeLinecap="round" />
+              <path d="M48,38 q7,-7 14,0 q7,-7 14,0" fill="none" stroke="#4f6b70" strokeWidth="1.4" strokeOpacity="0.3" strokeLinecap="round" />
+            </pattern>
+            <pattern id="parchmentGrain" width="320" height="320" patternUnits="userSpaceOnUse">
+              <image href={grainTile()} width="320" height="320" />
+            </pattern>
+          </>
+        )}
         <filter id="landShadow" x="-10%" y="-10%" width="120%" height="120%">
           <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.25" />
         </filter>
       </defs>
 
       {/* Ocean */}
-      <rect
-        x={MAP_VIEWBOX.x}
-        y={MAP_VIEWBOX.y}
-        width={MAP_VIEWBOX.width}
-        height={MAP_VIEWBOX.height}
-        fill="url(#seaGrad)"
-      />
-      <rect
-        x={MAP_VIEWBOX.x}
-        y={MAP_VIEWBOX.y}
-        width={MAP_VIEWBOX.width}
-        height={MAP_VIEWBOX.height}
-        fill="url(#paperGrain)"
-      />
+      {parchment ? (
+        <>
+          {/* The sheet reaches past the edges so the outermost sea hexes sit on paper too. */}
+          <image
+            href={paperTexture()}
+            x={MAP_VIEWBOX.x - 220}
+            y={MAP_VIEWBOX.y - 220}
+            width={MAP_VIEWBOX.width + 440}
+            height={MAP_VIEWBOX.height + 440}
+            preserveAspectRatio="none"
+          />
+          {/* The ocean's ink wash covers the whole sheet, so no sliver of sea looks like land. */}
+          <rect
+            x={MAP_VIEWBOX.x - 220}
+            y={MAP_VIEWBOX.y - 220}
+            width={MAP_VIEWBOX.width + 440}
+            height={MAP_VIEWBOX.height + 440}
+            fill="rgba(78, 116, 124, 0.22)"
+          />
+          <rect
+            x={MAP_VIEWBOX.x - 220}
+            y={MAP_VIEWBOX.y - 220}
+            width={MAP_VIEWBOX.width + 440}
+            height={MAP_VIEWBOX.height + 440}
+            fill="url(#parchmentWaves)"
+          />
+        </>
+      ) : (
+        <>
+          <rect
+            x={MAP_VIEWBOX.x}
+            y={MAP_VIEWBOX.y}
+            width={MAP_VIEWBOX.width}
+            height={MAP_VIEWBOX.height}
+            fill="url(#seaGrad)"
+          />
+          <rect
+            x={MAP_VIEWBOX.x}
+            y={MAP_VIEWBOX.y}
+            width={MAP_VIEWBOX.width}
+            height={MAP_VIEWBOX.height}
+            fill="url(#paperGrain)"
+          />
+        </>
+      )}
 
       {/* Adjacency lines (faint) */}
-      <g opacity={0.25}>
+      <g opacity={parchment ? 0 : 0.25}>
         {adjacencyLines.map((l) => (
           <line
             key={l.key}
@@ -371,141 +630,32 @@ export function GameMap() {
         ))}
       </g>
 
-      {/* Territories */}
-      {Object.values(territories)
-        .slice()
-        .sort((a, b) => (a.isSea === b.isSea ? 0 : a.isSea ? -1 : 1))
-        .map((t) => {
-        const isSelected = selectedId === t.id;
-        const isReach = reachable.has(t.id);
-        const isBombardTarget = bombardTargeting && bombardTargets.has(t.id);
-        return (
-          <g
-            key={t.id}
-            onClick={() => onTerritoryClick(t.id)}
-            className="cursor-pointer"
-          >
-            <polygon
-              points={t.points}
-              fill={factionFill(t)}
-              stroke={
-                isBombardTarget
-                  ? "var(--destructive)"
-                  : isSelected
-                    ? "var(--ring)"
-                    : isReach
-                      ? "var(--accent)"
-                      : "color-mix(in oklab, var(--parchment-ink) 55%, transparent)"
-              }
-              strokeWidth={isSelected || isReach || isBombardTarget ? 4 : 1.5}
-              strokeLinejoin="round"
-              filter="url(#landShadow)"
-              style={{ transition: "stroke 120ms" }}
-            />
-            {!t.isSea && (
-              <text
-                x={t.centroid.x}
-                y={t.centroid.y - 10}
-                textAnchor="middle"
-                fontSize={11}
-                fill="color-mix(in oklab, var(--parchment-ink) 70%, transparent)"
-                style={{ pointerEvents: "none", letterSpacing: 1 }}
-              >
-                NPP {t.ipc}
-              </text>
-            )}
-            {t.isSea && t.name.includes("World Seam") && (
-              <text
-                x={t.centroid.x}
-                y={t.centroid.y + 6}
-                textAnchor="middle"
-                fontSize={28}
-                fill="var(--parchment-ink)"
-                opacity={0.55}
-                style={{ pointerEvents: "none" }}
-              >
-                ↔
-              </text>
-            )}
-            {!t.isSea && t.terrain && (
-              <g style={{ pointerEvents: "none" }}>
-                <circle
-                  cx={t.centroid.x + 42}
-                  cy={t.centroid.y - 12}
-                  r={9}
-                  fill="var(--parchment)"
-                  stroke="var(--parchment-ink)"
-                  strokeWidth={1.2}
-                />
-                <text x={t.centroid.x + 42} y={t.centroid.y - 8} textAnchor="middle" fontSize={10}>
-                  {TERRAIN_INFO[t.terrain].icon}
-                </text>
-              </g>
-            )}
-            {!t.isSea && t.canal && (
-              <g style={{ pointerEvents: "none" }}>
-                <circle
-                  cx={t.centroid.x + 62}
-                  cy={t.centroid.y - 12}
-                  r={9}
-                  fill="var(--parchment)"
-                  stroke="var(--parchment-ink)"
-                  strokeWidth={1.2}
-                />
-                <text x={t.centroid.x + 62} y={t.centroid.y - 8} textAnchor="middle" fontSize={10}>
-                  🚢
-                </text>
-              </g>
-            )}
-            {t.isSea && (
-              <text
-                x={t.centroid.x}
-                y={t.centroid.y - 10}
-                textAnchor="middle"
-                fontSize={11}
-                fill="color-mix(in oklab, var(--parchment-ink) 60%, transparent)"
-                style={{ pointerEvents: "none", letterSpacing: 2, fontStyle: "italic" }}
-              >
-                {t.name}
-              </text>
-            )}
-            {!t.isSea && (t.structures?.length ?? 0) > 0 && (
-              <g style={{ pointerEvents: "none" }}>
-                {t.structures.slice(0, 6).map((st, i) => {
-                  const w = 16;
-                  const n = Math.min(t.structures.length, 6);
-                  const x = t.centroid.x - (n * w) / 2 + i * w;
-                  const y = t.centroid.y - 32;
-                  return (
-                    <g key={st}>
-                      <rect
-                        x={x}
-                        y={y}
-                        width={w - 2}
-                        height={14}
-                        rx={2}
-                        fill="var(--parchment)"
-                        stroke="var(--parchment-ink)"
-                        strokeWidth={1.2}
-                      />
-                      <text
-                        x={x + (w - 2) / 2}
-                        y={y + 11}
-                        textAnchor="middle"
-                        fontSize={10}
-                        fontWeight={800}
-                        fill="var(--parchment-ink)"
-                      >
-                        {STRUCTURE_STATS[st].icon}
-                      </text>
-                    </g>
-                  );
-                })}
-              </g>
-            )}
-          </g>
-        );
-      })}
+      {/* Sea first, then (in the parchment style) the chart's ornaments, then land */}
+      {seaTerritories.map(drawTerritory)}
+      {parchment && <ParchmentOrnaments />}
+      {parchment && (
+        <g style={{ pointerEvents: "none" }}>
+          {/* Coastal ripple lines, echoing every shore like an engraved chart */}
+          {landTerritories.map((t) => (
+            <polygon key={`ripple:${t.id}`} points={drawnLand?.get(t.id) ?? t.points} fill="none" stroke="#4f6f76" strokeWidth={18} strokeOpacity={0.2} strokeLinejoin="round" />
+          ))}
+          {landTerritories.map((t) => (
+            <polygon key={`ripple2:${t.id}`} points={drawnLand?.get(t.id) ?? t.points} fill="none" stroke="#3f5c63" strokeWidth={7} strokeOpacity={0.36} strokeLinejoin="round" />
+          ))}
+        </g>
+      )}
+      {landTerritories.map(drawTerritory)}
+      {parchment && (
+        <rect
+          x={MAP_VIEWBOX.x - 220}
+          y={MAP_VIEWBOX.y - 220}
+          width={MAP_VIEWBOX.width + 440}
+          height={MAP_VIEWBOX.height + 440}
+          fill="url(#parchmentGrain)"
+          opacity={0.5}
+          style={{ mixBlendMode: "multiply", pointerEvents: "none" }}
+        />
+      )}
 
       {/* Units sit in their own layer above every territory, so a coastline
           drawn later can never hide a fleet. Clicks act on their territory. */}
@@ -522,6 +672,28 @@ export function GameMap() {
         <MapUnitAnimation event={visibleAnimation} territories={territories} reduceMotion={reduceMotion} />
       )}
     </svg>
+
+      {/* Map style */}
+      <div
+        role="group"
+        aria-label="Map style"
+        className="absolute right-3 top-3 flex overflow-hidden rounded-md border border-border bg-card/90 text-xs font-semibold shadow-md backdrop-blur"
+      >
+        {(["classic", "parchment"] as const).map((style) => (
+          <button
+            key={style}
+            type="button"
+            aria-pressed={mapStyle === style}
+            onClick={() => useSettings.getState().setMapStyle(style)}
+            className={
+              "px-3 py-1.5 " +
+              (mapStyle === style ? "bg-primary text-primary-foreground" : "hover:bg-muted")
+            }
+          >
+            {style === "classic" ? "🗺 Classic" : "📜 Parchment"}
+          </button>
+        ))}
+      </div>
 
       {/* Zoom controls */}
       <div className="absolute bottom-3 right-3 flex flex-col gap-1 rounded-md border border-border bg-card/90 p-1 shadow-md backdrop-blur">
